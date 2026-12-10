@@ -1,0 +1,343 @@
+--// Services
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TeleportService = game:GetService("TeleportService")
+local TweenService = game:GetService("TweenService")
+local StarterGui = game:GetService("StarterGui")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+local CurrentPlaceId = game.PlaceId
+
+--// Configuration
+local TOWER_OF_MISERY_PLACE_ID = 4954752502
+local TARGET_PLACE_ID = 13601824094
+local ALT_PLACE_ID = 11829844120
+local CLASSIC_SERVER_ID = "f6f278fb-c3de-4840-82f3-fca496953759"
+local UGC_ASSET_ID = 110691399495258
+
+--// Helper: Notifications
+local function notify(title, text, duration)
+	pcall(function()
+		StarterGui:SetCore("SendNotification", {
+			Title = title,
+			Text = text,
+			Duration = duration or 4
+		})
+	end)
+end
+
+--// Clean up old UI if re-executed
+local uiParent = (gethui and gethui()) or CoreGui or LocalPlayer:WaitForChild("PlayerGui")
+if uiParent:FindFirstChild("SmoothUGCHub") then
+	uiParent:FindFirstChild("SmoothUGCHub"):Destroy()
+end
+
+--// UI Creation
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "SmoothUGCHub"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = uiParent
+
+-- Main Frame
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 265, 0, 155)
+MainFrame.Position = UDim2.new(0.5, -132, 0.35, 0)
+MainFrame.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
+MainFrame.BorderSizePixel = 0
+MainFrame.ClipsDescendants = true
+MainFrame.Parent = ScreenGui
+
+local MainCorner = Instance.new("UICorner")
+MainCorner.CornerRadius = UDim.new(0, 12)
+MainCorner.Parent = MainFrame
+
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Color = Color3.fromRGB(55, 60, 75)
+MainStroke.Thickness = 1.5
+MainStroke.Parent = MainFrame
+
+-- Top Header (Draggable Area)
+local Header = Instance.new("Frame")
+Header.Name = "Header"
+Header.Size = UDim2.new(1, 0, 0, 38)
+Header.BackgroundColor3 = Color3.fromRGB(28, 31, 40)
+Header.BorderSizePixel = 0
+Header.Parent = MainFrame
+
+local HeaderCorner = Instance.new("UICorner")
+HeaderCorner.CornerRadius = UDim.new(0, 12)
+HeaderCorner.Parent = Header
+
+local TitleLabel = Instance.new("TextLabel")
+TitleLabel.Size = UDim2.new(1, -45, 1, 0)
+TitleLabel.Position = UDim2.new(0, 14, 0, 0)
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.Text = "Tower of Misery • UGC Hub"
+TitleLabel.TextColor3 = Color3.fromRGB(240, 242, 248)
+TitleLabel.Font = Enum.Font.GothamBold
+TitleLabel.TextSize = 13
+TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+TitleLabel.Parent = Header
+
+-- Minimize / Toggle Button
+local MinBtn = Instance.new("TextButton")
+MinBtn.Size = UDim2.new(0, 26, 0, 26)
+MinBtn.Position = UDim2.new(1, -32, 0.5, -13)
+MinBtn.BackgroundColor3 = Color3.fromRGB(40, 44, 56)
+MinBtn.Text = "-"
+MinBtn.TextColor3 = Color3.fromRGB(220, 225, 235)
+MinBtn.Font = Enum.Font.GothamBold
+MinBtn.TextSize = 16
+MinBtn.AutoButtonColor = false
+MinBtn.Parent = Header
+
+local MinCorner = Instance.new("UICorner")
+MinCorner.CornerRadius = UDim.new(0, 6)
+MinCorner.Parent = MinBtn
+
+-- Status Badge
+local StatusBadge = Instance.new("Frame")
+StatusBadge.Name = "StatusBadge"
+StatusBadge.Size = UDim2.new(1, -28, 0, 28)
+StatusBadge.Position = UDim2.new(0, 14, 0, 48)
+StatusBadge.BackgroundColor3 = Color3.fromRGB(32, 36, 46)
+StatusBadge.BorderSizePixel = 0
+StatusBadge.Parent = MainFrame
+
+local BadgeCorner = Instance.new("UICorner")
+BadgeCorner.CornerRadius = UDim.new(0, 8)
+BadgeCorner.Parent = StatusBadge
+
+local BadgeStroke = Instance.new("UIStroke")
+BadgeStroke.Color = Color3.fromRGB(65, 72, 90)
+BadgeStroke.Thickness = 1
+BadgeStroke.Parent = StatusBadge
+
+local BadgeText = Instance.new("TextLabel")
+BadgeText.Size = UDim2.new(1, -16, 1, 0)
+BadgeText.Position = UDim2.new(0, 8, 0, 0)
+BadgeText.BackgroundTransparency = 1
+BadgeText.Text = "Status: Ready"
+BadgeText.TextColor3 = Color3.fromRGB(185, 195, 215)
+BadgeText.Font = Enum.Font.GothamSemibold
+BadgeText.TextSize = 12
+BadgeText.Parent = StatusBadge
+
+-- Helper: Smooth Status Badge Updater
+local function setBadgeStatus(text, bgColor, strokeColor, textColor)
+	BadgeText.Text = text
+	TweenService:Create(StatusBadge, TweenInfo.new(0.25, Enum.EasingStyle.Quad), {
+		BackgroundColor3 = bgColor
+	}):Play()
+	TweenService:Create(BadgeStroke, TweenInfo.new(0.25, Enum.EasingStyle.Quad), {
+		Color = strokeColor
+	}):Play()
+	TweenService:Create(BadgeText, TweenInfo.new(0.25, Enum.EasingStyle.Quad), {
+		TextColor3 = textColor
+	}):Play()
+end
+
+-- Helper: Create Styled Action Button
+local function createActionButton(name, text, bgColor)
+	local btn = Instance.new("TextButton")
+	btn.Name = name
+	btn.Size = UDim2.new(1, -28, 0, 44)
+	btn.Position = UDim2.new(0, 14, 0, 90)
+	btn.BackgroundColor3 = bgColor
+	btn.Text = text
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 14
+	btn.AutoButtonColor = false
+	btn.Parent = MainFrame
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 10)
+	corner.Parent = btn
+
+	btn.MouseButton1Down:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.1, Enum.EasingStyle.Quad), {
+			Size = UDim2.new(1, -34, 0, 40),
+			Position = UDim2.new(0, 17, 0, 92)
+		}):Play()
+	end)
+
+	btn.MouseButton1Up:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.15, Enum.EasingStyle.Back), {
+			Size = UDim2.new(1, -28, 0, 44),
+			Position = UDim2.new(0, 14, 0, 90)
+		}):Play()
+	end)
+
+	return btn
+end
+
+-- Create the Two Action Buttons
+local JoinClassicBtn = createActionButton("JoinClassicBtn", "Join Classic Mode", Color3.fromRGB(52, 118, 246))
+local InstantUGCBtn = createActionButton("InstantUGCBtn", "Instant UGC", Color3.fromRGB(36, 175, 105))
+
+--// Place Detection: Show/Hide Appropriate Button
+local isInUGCPlace = (CurrentPlaceId == TARGET_PLACE_ID or CurrentPlaceId == ALT_PLACE_ID)
+
+if isInUGCPlace then
+	JoinClassicBtn.Visible = false
+	InstantUGCBtn.Visible = true
+	setBadgeStatus("UGC Place Ready", Color3.fromRGB(28, 44, 38), Color3.fromRGB(46, 135, 92), Color3.fromRGB(130, 235, 180))
+else
+	JoinClassicBtn.Visible = true
+	InstantUGCBtn.Visible = false
+	if CurrentPlaceId == TOWER_OF_MISERY_PLACE_ID then
+		setBadgeStatus("Tower of Misery • Classic Ready", Color3.fromRGB(32, 38, 52), Color3.fromRGB(65, 105, 185), Color3.fromRGB(165, 195, 250))
+	else
+		setBadgeStatus("Main Server • Join Classic First", Color3.fromRGB(32, 38, 52), Color3.fromRGB(65, 105, 185), Color3.fromRGB(165, 195, 250))
+	end
+end
+
+--// Button 1: Join Classic Mode Server Logic
+local isJoining = false
+
+TeleportService.TeleportInitFailed:Connect(function(player, teleportResult, errorMessage)
+	if player ~= LocalPlayer or not isJoining then return end
+	isJoining = false
+	JoinClassicBtn.Text = "Join Classic Mode"
+	setBadgeStatus("Failed: " .. tostring(teleportResult.Name), Color3.fromRGB(60, 26, 30), Color3.fromRGB(215, 65, 75), Color3.fromRGB(255, 145, 150))
+	notify("Classic Mode", errorMessage or tostring(teleportResult.Name), 4)
+end)
+
+JoinClassicBtn.MouseButton1Click:Connect(function()
+	if isJoining then return end
+	isJoining = true
+
+	JoinClassicBtn.Text = "Joining Classic..."
+	setBadgeStatus("Joining Classic Mode Server...", Color3.fromRGB(35, 45, 65), Color3.fromRGB(70, 130, 240), Color3.fromRGB(170, 205, 255))
+	notify("Classic mode", "Joining server...", 3)
+
+	task.spawn(function()
+		local remoteJoined = false
+
+		-- Primary: Tower of Misery Classic Mode Join Server remote
+		local okRemote = pcall(function()
+			local remoteEvents = ReplicatedStorage:FindFirstChild("Remote_Events")
+			local joinRemote = remoteEvents and remoteEvents:FindFirstChild("Join Server")
+			if joinRemote then
+				local args = {
+					{
+						1, true, true, false, false, false,
+						300, 5, false, true, "en-us", "ID", true, 3583469565,
+						CLASSIC_SERVER_ID
+					}
+				}
+				joinRemote:FireServer(unpack(args))
+				remoteJoined = true
+			end
+		end)
+
+		if okRemote and remoteJoined then
+			task.wait(2.5)
+		end
+
+		-- Fallback if still in the same place or remote wasn't present
+		if game.PlaceId == CurrentPlaceId then
+			local okTp = pcall(function()
+				if CLASSIC_SERVER_ID and CLASSIC_SERVER_ID ~= "" then
+					TeleportService:TeleportToPlaceInstance(TARGET_PLACE_ID, CLASSIC_SERVER_ID, LocalPlayer)
+				else
+					TeleportService:Teleport(TARGET_PLACE_ID, LocalPlayer)
+				end
+			end)
+
+			if not okTp then
+				isJoining = false
+				JoinClassicBtn.Text = "Join Classic Mode"
+				setBadgeStatus("Failed Attempt", Color3.fromRGB(60, 26, 30), Color3.fromRGB(215, 65, 75), Color3.fromRGB(255, 145, 150))
+				notify("Classic Mode", "Failed to join Classic Mode server.", 4)
+			end
+		end
+	end)
+end)
+
+--// Button 2: Instant UGC Logic
+local isHooking = false
+InstantUGCBtn.MouseButton1Click:Connect(function()
+	if isHooking then return end
+	isHooking = true
+
+	pcall(function() setclipboard("") end)
+
+	InstantUGCBtn.Text = "UGC Hooking..."
+	setBadgeStatus("UGC Hooking...", Color3.fromRGB(55, 48, 26), Color3.fromRGB(210, 165, 50), Color3.fromRGB(255, 225, 130))
+	notify("UGC", "UGC hooking...", 2)
+
+	task.spawn(function()
+		local success, result = pcall(function()
+			local remotesFolder = ReplicatedStorage:WaitForChild("BloxbizRemotes", 5)
+			if not remotesFolder then
+				error("BloxbizRemotes not found")
+			end
+			local catalogRemote = remotesFolder:WaitForChild("CatalogOnPromptPurchase", 5)
+			if not catalogRemote then
+				error("CatalogOnPromptPurchase not found")
+			end
+			return catalogRemote:InvokeServer(UGC_ASSET_ID)
+		end)
+
+		if success and result ~= false then
+			setBadgeStatus("Success UGC", Color3.fromRGB(24, 56, 38), Color3.fromRGB(45, 195, 110), Color3.fromRGB(120, 255, 175))
+			notify("UGC", "Success UGC", 4)
+		else
+			setBadgeStatus("Failed Attempt", Color3.fromRGB(60, 26, 30), Color3.fromRGB(215, 65, 75), Color3.fromRGB(255, 145, 150))
+			notify("UGC", "Failed attempt", 4)
+		end
+
+		InstantUGCBtn.Text = "Instant UGC"
+		isHooking = false
+	end)
+end)
+
+--// Minimize / Expand Animation
+local minimized = false
+MinBtn.MouseButton1Click:Connect(function()
+	minimized = not minimized
+	MinBtn.Text = minimized and "+" or "-"
+	local targetSize = minimized and UDim2.new(0, 265, 0, 38) or UDim2.new(0, 265, 0, 155)
+	TweenService:Create(MainFrame, TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+		Size = targetSize
+	}):Play()
+end)
+
+--// Smooth Dragging (Touch & Mouse Support)
+local dragging = false
+local dragStart, startPos
+
+Header.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		dragStart = input.Position
+		startPos = MainFrame.Position
+
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				dragging = false
+			end
+		end)
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		local delta = input.Position - dragStart
+		local targetPos = UDim2.new(
+			startPos.X.Scale,
+			startPos.X.Offset + delta.X,
+			startPos.Y.Scale,
+			startPos.Y.Offset + delta.Y
+		)
+		TweenService:Create(MainFrame, TweenInfo.new(0.08, Enum.EasingStyle.Quad), {
+			Position = targetPos
+		}):Play()
+	end
+end)
